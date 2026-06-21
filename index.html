@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>KidsStitch - お絵かき刺繍メーカー</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; }
+:root {
+  --bg: #1a1a2e;
+  --surface: #16213e;
+  --panel: #0f3460;
+  --accent: #e94560;
+  --accent2: #ff9a3c;
+  --text: #f0f0f0;
+  --text2: #aaa;
+  --border: #2a4a7f;
+  --tool-size: 48px;
+  --canvas-bg: #fffef7;
+}
+body { background: var(--bg); color: var(--text); font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+
+/* ===== TOOLBAR ===== */
+#toolbar {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-wrap: wrap; min-height: 56px; z-index: 100;
+}
+.tool-group { display: flex; gap: 4px; align-items: center; }
+.sep { width: 1px; height: 36px; background: var(--border); margin: 0 4px; }
+button.tool-btn {
+  width: var(--tool-size); height: var(--tool-size); border: 2px solid transparent;
+  border-radius: 10px; background: var(--panel); color: var(--text);
+  font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; position: relative;
+}
+button.tool-btn:hover { background: var(--border); }
+button.tool-btn.active { border-color: var(--accent); background: #1a3060; box-shadow: 0 0 8px #e9456060; }
+button.tool-btn.action { background: var(--panel); }
+button.tool-btn.action:hover { background: var(--accent); }
+.tool-label { font-size: 9px; position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; color: var(--text2); }
+
+.color-swatch-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#current-color-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: 3px solid white;
+  cursor: pointer; box-shadow: 0 2px 6px #0008; transition: transform 0.1s;
+}
+#current-color-btn:hover { transform: scale(1.1); }
+
+.size-control { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.size-control label { font-size: 10px; color: var(--text2); }
+.size-control input[type=range] { width: 80px; accent-color: var(--accent); }
+
+/* ===== MAIN LAYOUT ===== */
+#main { display: flex; flex: 1; overflow: hidden; }
+
+/* ===== LAYERS PANEL ===== */
+#layers-panel {
+  width: 180px; background: var(--surface); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#layers-panel h3 { padding: 8px 12px; font-size: 12px; color: var(--text2); border-bottom: 1px solid var(--border); }
+#layers-list { flex: 1; overflow-y: auto; padding: 4px; }
+.layer-item {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  border-radius: 6px; cursor: pointer; transition: background 0.1s; margin-bottom: 2px;
+  border: 1px solid transparent;
+}
+.layer-item:hover { background: var(--panel); }
+.layer-item.active { background: var(--panel); border-color: var(--accent); }
+.layer-item .vis-btn { font-size: 14px; cursor: pointer; opacity: 0.7; flex-shrink: 0; }
+.layer-item .vis-btn:hover { opacity: 1; }
+.layer-item .layer-name { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-item .del-btn { font-size: 12px; color: var(--text2); cursor: pointer; flex-shrink: 0; }
+.layer-item .del-btn:hover { color: var(--accent); }
+#layers-actions { display: flex; padding: 6px; gap: 4px; border-top: 1px solid var(--border); }
+#layers-actions button { flex: 1; padding: 6px; font-size: 11px; border: none; border-radius: 6px; cursor: pointer; background: var(--panel); color: var(--text); }
+#layers-actions button:hover { background: var(--border); }
+
+/* ===== CANVAS AREA ===== */
+#canvas-wrap {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  background: #111827; overflow: hidden; position: relative;
+}
+#canvas-container { position: relative; box-shadow: 0 4px 32px #0008; }
+canvas { position: absolute; top: 0; left: 0; }
+#bg-canvas { background: var(--canvas-bg); border-radius: 4px; }
+#draw-canvas { border-radius: 4px; }
+#overlay-canvas { border-radius: 4px; cursor: crosshair; }
+
+/* ===== PROPERTIES PANEL ===== */
+#props-panel {
+  width: 200px; background: var(--surface); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow-y: auto; padding: 10px;
+}
+#props-panel h3 { font-size: 12px; color: var(--text2); margin-bottom: 8px; margin-top: 10px; }
+#props-panel h3:first-child { margin-top: 0; }
+
+.prop-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.prop-row label { font-size: 11px; color: var(--text2); }
+.prop-row input[type=range] { width: 80px; accent-color: var(--accent); }
+.prop-row input[type=number] { width: 55px; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 2px 4px; font-size: 11px; }
+.prop-row select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 3px; font-size: 11px; flex: 1; max-width: 100px; }
+
+/* ===== COLOR PALETTE ===== */
+#color-palette {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 8px;
+}
+.palette-color {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  border: 2px solid transparent; transition: transform 0.1s;
+}
+.palette-color:hover { transform: scale(1.2); }
+.palette-color.selected { border-color: white; transform: scale(1.15); }
+
+/* ===== STITCH PREVIEW ===== */
+#stitch-preview { width: 100%; height: 60px; background: var(--panel); border-radius: 6px; margin-bottom: 8px; }
+
+/* ===== INFO BAR ===== */
+#info-bar {
+  background: var(--surface); border-top: 1px solid var(--border);
+  padding: 4px 12px; display: flex; gap: 16px; font-size: 11px; color: var(--text2);
+}
+
+/* ===== MODALS ===== */
+.modal-overlay {
+  position: fixed; inset: 0; background: #000a; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+}
+.modal {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px; min-width: 320px; max-width: 90vw;
+}
+.modal h2 { font-size: 18px; margin-bottom: 16px; }
+.modal-row { margin-bottom: 12px; }
+.modal-row label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+.modal-row input { width: 100%; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 8px; font-size: 14px; }
+.modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+.modal-actions button { flex: 1; padding: 10px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-secondary { background: var(--panel); color: var(--text); }
+
+/* ===== COLOR PICKER POPUP ===== */
+#color-picker-popup {
+  position: fixed; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px; z-index: 500; box-shadow: 0 8px 32px #0008;
+  display: none;
+}
+#color-picker-popup.show { display: block; }
+#color-picker-popup input[type=color] { width: 100%; height: 40px; border: none; border-radius: 6px; cursor: pointer; background: none; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+@media (max-width: 768px) {
+  #layers-panel, #props-panel { display: none; }
+  #toolbar { padding: 4px 6px; }
+}
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <div class="tool-group">
+    <button class="tool-btn active" id="tool-pen" title="ペン (ランニングステッチ)">
+      ✏️<span class="tool-label">ペン</span>
+    </button>
+    <button class="tool-btn" id="tool-marker" title="マーカー (サテンステッチ)">
+      🖌️<span class="tool-label">マーカー</span>
+    </button>
+    <button class="tool-btn" id="tool-fill" title="塗りつぶし">
+      🪣<span class="tool-label">フィル</span>
+    </button>
+    <button class="tool-btn" id="tool-rect" title="四角形">
+      ⬜<span class="tool-label">四角</span>
+    </button>
+    <button class="tool-btn" id="tool-ellipse" title="楕円">
+      ⭕<span class="tool-label">円</span>
+    </button>
+    <button class="tool-btn" id="tool-select" title="選択・移動">
+      🖱️<span class="tool-label">選択</span>
+    </button>
+    <button class="tool-btn" id="tool-eraser" title="消しゴム">
+      🧹<span class="tool-label">消去</span>
+    </button>
+  </div>
+  <div class="sep"></div>
+  <div class="tool-group">
+    <div class="color-swatch-wrap">
+      <div id="current-color-btn" title="色を選択" style="background:#e94560;"></div>
+      <span style="font-size:9px;color:var(--text2)">色</span>
+    </div>
+  </div>
+  <div class="sep"></div>
+  <div class="tool-group">
+    <div class="size-control">
+      <label>サイズ <span id="size-display">8</span>px</label>
+      <input type="range" id="brush-size" min="2" max="60" value="8">
+    </div>
+  </div>
+  <div class="sep"></div>
+  <div class="tool-group">
+    <button class="tool-btn action" id="btn-undo" title="元に戻す">↩️<span class="tool-label">戻す</span></button>
+    <button class="tool-btn action" id="btn-redo" title="やり直し">↪️<span class="tool-label">やり直し</span></button>
+  </div>
+  <div class="sep"></div>
+  <div class="tool-group">
+    <button class="tool-btn action" id="btn-save" title="保存">💾<span class="tool-label">保存</span></button>
+    <button class="tool-btn action" id="btn-load" title="読み込み">📂<span class="tool-label">開く</span></button>
+    <button class="tool-btn action" id="btn-export-dst" title="刺繍データ出力 (DST)">🧵<span class="tool-label">DST出力</span></button>
+    <button class="tool-btn action" id="btn-preview" title="刺繍プレビュー">👁️<span class="tool-label">プレビュー</span></button>
+  </div>
+  <div class="sep"></div>
+  <div class="tool-group">
+    <button class="tool-btn action" id="btn-clear" title="全消去" style="font-size:16px;">🗑️<span class="tool-label">全消去</span></button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+  <!-- LAYERS -->
+  <div id="layers-panel">
+    <h3>レイヤー</h3>
+    <div id="layers-list"></div>
+    <div id="layers-actions">
+      <button id="btn-add-layer">＋ 追加</button>
+      <button id="btn-merge-layer">結合</button>
+    </div>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-wrap">
+    <div id="canvas-container">
+      <canvas id="bg-canvas"></canvas>
+      <canvas id="draw-canvas"></canvas>
+      <canvas id="overlay-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- PROPERTIES -->
+  <div id="props-panel">
+    <h3>カラーパレット</h3>
+    <div id="color-palette"></div>
+    <input type="color" id="custom-color" value="#e94560" style="width:100%;height:32px;border:none;border-radius:6px;cursor:pointer;margin-bottom:8px;">
+
+    <h3>ステッチ設定</h3>
+    <div class="prop-row">
+      <label>ステッチ間隔</label>
+      <input type="number" id="stitch-spacing" value="20" min="5" max="60">
+    </div>
+    <div class="prop-row">
+      <label>サテン密度</label>
+      <input type="number" id="satin-density" value="5" min="2" max="15">
+    </div>
+    <div class="prop-row">
+      <label>サテン幅</label>
+      <input type="range" id="satin-width" min="10" max="80" value="30">
+    </div>
+    <div class="prop-row">
+      <label>針スケール</label>
+      <select id="scale-select">
+        <option value="4">小 (100×100mm)</option>
+        <option value="6" selected>中 (150×150mm)</option>
+        <option value="8">大 (200×200mm)</option>
+        <option value="10">特大 (250×250mm)</option>
+      </select>
+    </div>
+
+    <h3>プレビュー</h3>
+    <canvas id="stitch-preview"></canvas>
+    <div style="font-size:10px;color:var(--text2);text-align:center;" id="preview-info">ステッチ数: 0</div>
+
+    <h3>選択オブジェクト</h3>
+    <div id="selection-info" style="font-size:11px;color:var(--text2);">なし</div>
+    <button id="btn-delete-selected" style="width:100%;padding:6px;margin-top:6px;background:var(--accent);border:none;color:white;border-radius:6px;cursor:pointer;font-size:12px;display:none;">削除</button>
+  </div>
+</div>
+
+<!-- INFO BAR -->
+<div id="info-bar">
+  <span id="info-tool">ツール: ペン</span>
+  <span id="info-pos">位置: -</span>
+  <span id="info-objects">オブジェクト: 0</span>
+  <span id="info-stitches">推定ステッチ: 0</span>
+</div>
+
+<!-- COLOR PICKER POPUP -->
+<div id="color-picker-popup">
+  <div style="font-size:13px;margin-bottom:8px;">カスタムカラー</div>
+  <input type="color" id="popup-color-input" value="#e94560">
+  <button onclick="applyPopupColor()" style="width:100%;margin-top:8px;padding:8px;background:var(--accent);border:none;color:white;border-radius:6px;cursor:pointer;">適用</button>
+  <button onclick="closeColorPicker()" style="width:100%;margin-top:4px;padding:8px;background:var(--panel);border:none;color:var(--text);border-radius:6px;cursor:pointer;">キャンセル</button>
+</div>
+
+<!-- HIDDEN FILE INPUT -->
+<input type="file" id="file-input" accept=".ks,.json" style="display:none">
+
+<script>
+// ============================================================
+// CONSTANTS & CONFIG
+// ============================================================
+const PALETTE = [
+  '#e94560','#ff6b6b','#ff9a3c','#ffd93d','#6bcb77','#4d96ff',
+  '#845ec2','#ff70a6','#ff9671','#ffd460','#00c9a7','#4fc3f7',
+  '#ffffff','#cccccc','#888888','#444444','#222222','#000000',
+  '#8b4513','#d2691e','#cd853f','#f4a460','#daa520','#b8860b',
+];
+
+const STITCH_TYPES = { RUNNING: 'running', SATIN: 'satin', FILL: 'fill' };
+const TOOLS = { PEN:'pen', MARKER:'marker', FILL:'fill', RECT:'rect', ELLIPSE:'ellipse', SELECT:'select', ERASER:'eraser' };
+
+// ============================================================
+// APPLICATION STATE
+// ============================================================
+const state = {
+  tool: TOOLS.PEN,
+  color: '#e94560',
+  brushSize: 8,
+  stitchSpacing: 20,
+  satinDensity: 5,
+  satinWidth: 30,
+  scale: 6,
+  layers: [],
+  activeLayer: 0,
+  history: [],
+  historyIdx: -1,
+  selectedIds: new Set(),
+  isDrawing: false,
+  drawStart: null,
+  currentStroke: null,
+  canvasW: 800,
+  canvasH: 700,
+};
+
+// Canvas contexts
+let bgCtx, drawCtx, overlayCtx;
+
+// ============================================================
+// LAYER MANAGEMENT
+// ============================================================
+function createLayer(name) {
+  return { id: Date.now() + Math.random(), name, visible: true, objects: [] };
+}
+
+function initLayers() {
+  state.layers = [createLayer('レイヤー 1')];
+  state.activeLayer = 0;
+  renderLayers();
+}
+
+function renderLayers() {
+  const list = document.getElementById('layers-list');
+  list.innerHTML = '';
+  for (let i = state.layers.length - 1; i >= 0; i--) {
+    const layer = state.layers[i];
+    const div = document.createElement('div');
+    div.className = 'layer-item' + (i === state.activeLayer ? ' active' : '');
+    div.innerHTML = `
+      <span class="vis-btn" data-idx="${i}">${layer.visible ? '👁️' : '🚫'}</span>
+      <span class="layer-name" data-idx="${i}">${layer.name}</span>
+      <span class="del-btn" data-idx="${i}">✕</span>
+    `;
+    div.querySelector('.vis-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      layer.visible = !layer.visible;
+      renderLayers();
+      redrawAll();
+    });
+    div.querySelector('.layer-name').addEventListener('click', () => {
+      state.activeLayer = i;
+      renderLayers();
+    });
+    div.querySelector('.layer-name').addEventListener('dblclick', () => {
+      const newName = prompt('レイヤー名を入力:', layer.name);
+      if (newName) { layer.name = newName; renderLayers(); }
+    });
+    div.querySelector('.del-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      if (state.layers.length <= 1) return alert('最後のレイヤーは削除できません');
+      if (!confirm(`"${layer.name}" を削除しますか？`)) return;
+      state.layers.splice(i, 1);
+      state.activeLayer = Math.min(state.activeLayer, state.layers.length - 1);
+      renderLayers();
+      redrawAll();
+    });
+    list.appendChild(div);
+  }
+}
+
+function activeLayer() { return state.layers[state.activeLayer]; }
+
+// ============================================================
+// OBJECT MODEL
+// ============================================================
+function createStrokeObject(points, tool, color, size) {
+  return {
+    id: Date.now() + Math.random(),
+    type: 'stroke',
+    tool,
+    points: [...points],
+    color,
+    size,
+    stitchType: tool === TOOLS.PEN ? STITCH_TYPES.RUNNING : STITCH_TYPES.SATIN,
+  };
+}
+
+function createShapeObject(tool, x1, y1, x2, y2, color, size) {
+  return {
+    id: Date.now() + Math.random(),
+    type: 'shape',
+    tool,
+    x1: Math.min(x1, x2), y1: Math.min(y1, y2),
+    x2: Math.max(x1, x2), y2: Math.max(y1, y2),
+    color, size,
+    stitchType: STITCH_TYPES.FILL,
+  };
+}
+
+// ============================================================
+// HISTORY (UNDO/REDO)
+// ============================================================
+function saveHistory() {
+  state.history = state.history.slice(0, state.historyIdx + 1);
+  state.history.push(JSON.parse(JSON.stringify(state.layers)));
+  state.historyIdx = state.history.length - 1;
+  if (state.history.length > 50) { state.history.shift(); state.historyIdx--; }
+}
+
+function undo() {
+  if (state.historyIdx <= 0) return;
+  state.historyIdx--;
+  state.layers = JSON.parse(JSON.stringify(state.history[state.historyIdx]));
+  state.activeLayer = Math.min(state.activeLayer, state.layers.length - 1);
+  renderLayers(); redrawAll(); updateInfo();
+}
+
+function redo() {
+  if (state.historyIdx >= state.history.length - 1) return;
+  state.historyIdx++;
+  state.layers = JSON.parse(JSON.stringify(state.history[state.historyIdx]));
+  state.activeLayer = Math.min(state.activeLayer, state.layers.length - 1);
+  renderLayers(); redrawAll(); updateInfo();
+}
+
+// ============================================================
+// DRAWING - CANVAS RENDERING
+// ============================================================
+function redrawAll() {
+  const w = state.canvasW, h = state.canvasH;
+  drawCtx.clearRect(0, 0, w, h);
+
+  for (const layer of state.layers) {
+    if (!layer.visible) continue;
+    for (const obj of layer.objects) {
+      drawObject(drawCtx, obj, state.selectedIds.has(obj.id));
+    }
+  }
+  updateStitchPreview();
+  updateInfo();
+}
+
+function drawObject(ctx, obj, selected) {
+  ctx.save();
+  if (selected) {
+    ctx.shadowColor = '#4d96ff';
+    ctx.shadowBlur = 8;
+  }
+
+  if (obj.type === 'stroke') {
+    drawStroke(ctx, obj);
+  } else if (obj.type === 'shape') {
+    drawShape(ctx, obj);
+  }
+  ctx.restore();
+}
+
+function drawStroke(ctx, obj) {
+  const pts = obj.points;
+  if (pts.length < 2) return;
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (obj.tool === TOOLS.MARKER) {
+    // Satin: draw thick semi-transparent stroke
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = obj.color;
+    ctx.lineWidth = obj.size;
+  } else {
+    // Pen: thin line
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = obj.color;
+    ctx.lineWidth = Math.max(1.5, obj.size * 0.3);
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i+1].x) / 2;
+    const my = (pts[i].y + pts[i+1].y) / 2;
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  const last = pts[pts.length - 1];
+  ctx.lineTo(last.x, last.y);
+  ctx.stroke();
+}
+
+function drawShape(ctx, obj) {
+  const { x1, y1, x2, y2, color, tool } = obj;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.85;
+
+  if (tool === TOOLS.RECT) {
+    ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+  } else if (tool === TOOLS.ELLIPSE) {
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+    const rx = (x2 - x1) / 2, ry = (y2 - y1) / 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tool === TOOLS.FILL) {
+    // Free-form filled polygon
+    const pts = obj.points;
+    if (!pts || pts.length < 3) return;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// ============================================================
+// STITCH GENERATION
+// ============================================================
+function interpolatePath(points, spacing) {
+  if (points.length === 0) return [];
+  const result = [{x: points[0].x, y: points[0].y}];
+  let distToNext = spacing;
+
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i].x - points[i-1].x;
+    const dy = points[i].y - points[i-1].y;
+    const segLen = Math.sqrt(dx*dx + dy*dy);
+    if (segLen < 0.001) continue;
+
+    let consumed = 0;
+    while (consumed + distToNext <= segLen) {
+      consumed += distToNext;
+      const t = consumed / segLen;
+      result.push({x: points[i-1].x + dx*t, y: points[i-1].y + dy*t});
+      distToNext = spacing;
+    }
+    distToNext -= (segLen - consumed);
+  }
+  return result;
+}
+
+function smoothPath(points) {
+  if (points.length < 3) return points;
+  const result = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    result.push({
+      x: (points[i-1].x + points[i].x + points[i+1].x) / 3,
+      y: (points[i-1].y + points[i].y + points[i+1].y) / 3,
+    });
+  }
+  result.push(points[points.length-1]);
+  return result;
+}
+
+function generateRunningStitch(points, spacing) {
+  const smoothed = smoothPath(points);
+  return interpolatePath(smoothed, spacing);
+}
+
+function generateSatinStitch(points, width, density) {
+  if (points.length < 2) return [];
+  const smoothed = smoothPath(points);
+  const spine = interpolatePath(smoothed, density);
+  const stitches = [];
+  let flip = 1;
+
+  for (let i = 0; i < spine.length; i++) {
+    let tx, ty;
+    if (i < spine.length - 1) {
+      tx = spine[i+1].x - spine[i].x;
+      ty = spine[i+1].y - spine[i].y;
+    } else if (i > 0) {
+      tx = spine[i].x - spine[i-1].x;
+      ty = spine[i].y - spine[i-1].y;
+    } else { tx=1; ty=0; }
+
+    const len = Math.sqrt(tx*tx + ty*ty);
+    if (len < 0.001) continue;
+    const px = -ty/len * width/2;
+    const py = tx/len * width/2;
+
+    if (flip > 0) {
+      stitches.push({x: spine[i].x + px, y: spine[i].y + py});
+      stitches.push({x: spine[i].x - px, y: spine[i].y - py});
+    } else {
+      stitches.push({x: spine[i].x - px, y: spine[i].y - py});
+      stitches.push({x: spine[i].x + px, y: spine[i].y + py});
+    }
+    flip *= -1;
+  }
+  return stitches;
+}
+
+function generateFillStitch(boundary, spacing) {
+  if (!boundary || boundary.length < 3) return [];
+  let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity;
+  for (const p of boundary) {
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+  }
+
+  const stitches = [];
+  let dir = 1;
+  for (let y = minY; y <= maxY; y += spacing) {
+    const xs = [];
+    for (let i = 0; i < boundary.length; i++) {
+      const a = boundary[i];
+      const b = boundary[(i+1) % boundary.length];
+      if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+        const t = (y - a.y) / (b.y - a.y);
+        xs.push(a.x + t * (b.x - a.x));
+      }
+    }
+    xs.sort((a,b) => a-b);
+    for (let i = 0; i < xs.length - 1; i += 2) {
+      const xStart = xs[i], xEnd = xs[i+1];
+      if (dir > 0) {
+        for (let x = xStart; x <= xEnd; x += spacing) stitches.push({x, y});
+      } else {
+        for (let x = xEnd; x >= xStart; x -= spacing) stitches.push({x, y});
+      }
+      dir *= -1;
+    }
+  }
+  return stitches;
+}
+
+function generateRectFill(x1, y1, x2, y2, spacing) {
+  const pts = [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+  return generateFillStitch(pts, spacing);
+}
+
+function generateEllipseFill(x1, y1, x2, y2, spacing) {
+  const cx=(x1+x2)/2, cy=(y1+y2)/2, rx=(x2-x1)/2, ry=(y2-y1)/2;
+  const pts = [];
+  const steps = 64;
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    pts.push({x: cx + Math.cos(a)*rx, y: cy + Math.sin(a)*ry});
+  }
+  return generateFillStitch(pts, spacing);
+}
+
+function getObjectStitches(obj, spacing, satinDensity, satinWidth) {
+  if (obj.type === 'stroke') {
+    if (obj.tool === TOOLS.PEN) {
+      return generateRunningStitch(obj.points, spacing);
+    } else {
+      return generateSatinStitch(obj.points, obj.size, satinDensity);
+    }
+  } else if (obj.type === 'shape') {
+    if (obj.tool === TOOLS.RECT) {
+      return generateRectFill(obj.x1, obj.y1, obj.x2, obj.y2, satinDensity);
+    } else if (obj.tool === TOOLS.ELLIPSE) {
+      return generateEllipseFill(obj.x1, obj.y1, obj.x2, obj.y2, satinDensity);
+    } else if (obj.tool === TOOLS.FILL) {
+      return generateFillStitch(obj.points, satinDensity);
+    }
+  }
+  return [];
+}
+
+function getAllStitchGroups() {
+  const groups = [];
+  for (const layer of state.layers) {
+    if (!layer.visible) continue;
+    for (const obj of layer.objects) {
+      const stitches = getObjectStitches(obj, state.stitchSpacing, state.satinDensity, state.satinWidth);
+      if (stitches.length > 0) groups.push({ stitches, color: obj.color });
+    }
+  }
+  return groups;
+}
+
+// ============================================================
+// DST EXPORT
+// ============================================================
+function encodeDstMove(dx, dy) {
+  // DST uses 0.1mm units; positive x = right, DST y is inverted
+  // Encode into 2 bytes: b0=y, b1=x, each using bit weights
+  // Bit layout per byte: bit7=+1, bit6=-1, bit5=+9, bit4=-9, bit3=+3, bit2=-3, bit1=+27, bit0=-27
+  let b0 = 0, b1 = 0;
+
+  function encByte(val) {
+    let b = 0;
+    // Decompose: val = ±27a ±9b ±3c ±1d
+    if (val > 0) {
+      if (val >= 27) { b |= 0x02; val -= 27; }
+      if (val >= 9)  { b |= 0x20; val -= 9; }  // wait - using 0x20 for +9
+      if (val >= 3)  { b |= 0x08; val -= 3; }
+      if (val >= 1)  { b |= 0x80; val -= 1; }
+    } else if (val < 0) {
+      val = -val;
+      if (val >= 27) { b |= 0x01; val -= 27; }
+      if (val >= 9)  { b |= 0x10; val -= 9; }
+      if (val >= 3)  { b |= 0x04; val -= 3; }
+      if (val >= 1)  { b |= 0x40; val -= 1; }
+    }
+    return b;
+  }
+
+  b0 = encByte(-dy); // DST Y is inverted
+  b1 = encByte(dx);
+  return [b0, b1];
+}
+
+function exportDST() {
+  const groups = getAllStitchGroups();
+  if (groups.length === 0) { alert('描画がありません'); return; }
+
+  const sc = state.scale; // pixels per mm * 10 (DST units per pixel)
+  const bytes = [];
+
+  // Compute bounds
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const g of groups) {
+    for (const s of g.stitches) {
+      minX = Math.min(minX, s.x); minY = Math.min(minY, s.y);
+      maxX = Math.max(maxX, s.x); maxY = Math.max(maxY, s.y);
+    }
+  }
+
+  const W = Math.round((maxX - minX) * sc);
+  const H = Math.round((maxY - minY) * sc);
+  const cx = Math.round(W / 2);
+  const cy = Math.round(H / 2);
+
+  // DST Header (512 bytes)
+  const header = new Uint8Array(512).fill(0x20);
+  function writeHeader(str, offset) {
+    for (let i = 0; i < str.length; i++) header[offset+i] = str.charCodeAt(i);
+  }
+  writeHeader(`LA:KidsStitch\r`, 0);
+  writeHeader(`ST:${groups.reduce((s,g)=>s+g.stitches.length,0).toString().padStart(7,'0')}\r`, 15);
+  writeHeader(`CO:${(groups.length-1).toString().padStart(3,'0')}\r`, 27);
+  writeHeader(`+X:${cx.toString().padStart(5,'0')}\r`, 34);
+  writeHeader(`-X:${cx.toString().padStart(5,'0')}\r`, 42);
+  writeHeader(`+Y:${cy.toString().padStart(5,'0')}\r`, 50);
+  writeHeader(`-Y:${cy.toString().padStart(5,'0')}\r`, 58);
+  writeHeader(`AX:+00000\r`, 66);
+  writeHeader(`AY:+00000\r`, 76);
+  writeHeader(`MX:+00000\r`, 86);
+  writeHeader(`MY:+00000\r`, 96);
+  writeHeader(`PD:******\r`, 106);
+  // End of header marker
+  header[115] = 0x1a; // ^Z
+
+  for (let i = 0; i < 512; i++) bytes.push(header[i]);
+
+  let curX = 0, curY = 0;
+  let isFirst = true;
+
+  function addStitch(tx, ty, flag) {
+    const dx = Math.round((tx - minX) * sc) - curX;
+    const dy = Math.round((ty - minY) * sc) - curY;
+
+    // Break large moves into multiple jump stitches (max ±40 per record)
+    let remX = dx, remY = dy;
+    while (Math.abs(remX) > 40 || Math.abs(remY) > 40) {
+      const stepX = Math.max(-40, Math.min(40, remX));
+      const stepY = Math.max(-40, Math.min(40, remY));
+      const [b0, b1] = encodeDstMove(stepX, stepY);
+      bytes.push(b0, b1, 0x83); // jump
+      curX += stepX; curY += stepY;
+      remX -= stepX; remY -= stepY;
+    }
+    const [b0, b1] = encodeDstMove(remX, remY);
+    bytes.push(b0, b1, flag);
+    curX += remX; curY += remY;
+  }
+
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    if (gi > 0) {
+      // Color change + jump to first stitch
+      bytes.push(0, 0, 0xc3);
+      isFirst = true;
+    }
+    for (let si = 0; si < g.stitches.length; si++) {
+      const s = g.stitches[si];
+      if (isFirst || si === 0) {
+        addStitch(s.x, s.y, 0x83); // jump
+        isFirst = false;
+      } else {
+        addStitch(s.x, s.y, 0x03); // stitch
+      }
+    }
+  }
+
+  // END
+  bytes.push(0, 0, 0xf3);
+
+  const blob = new Blob([new Uint8Array(bytes)], {type: 'application/octet-stream'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'KidsStitch.dst';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============================================================
+// STITCH PREVIEW
+// ============================================================
+function updateStitchPreview() {
+  const canvas = document.getElementById('stitch-preview');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#fffef7';
+  ctx.fillRect(0, 0, W, H);
+
+  const groups = getAllStitchGroups();
+  let totalStitches = 0;
+
+  if (groups.length === 0) {
+    document.getElementById('preview-info').textContent = 'ステッチ数: 0';
+    return;
+  }
+
+  // Find bounds
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for (const g of groups) {
+    for (const s of g.stitches) {
+      minX=Math.min(minX,s.x); minY=Math.min(minY,s.y);
+      maxX=Math.max(maxX,s.x); maxY=Math.max(maxY,s.y);
+      totalStitches++;
+    }
+  }
+
+  const scale = Math.min(W / (maxX-minX+1), H / (maxY-minY+1)) * 0.9;
+  const ox = (W - (maxX-minX)*scale) / 2 - minX*scale;
+  const oy = (H - (maxY-minY)*scale) / 2 - minY*scale;
+
+  for (const g of groups) {
+    ctx.strokeStyle = g.color;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    let first = true;
+    for (const s of g.stitches) {
+      const sx = s.x*scale+ox, sy = s.y*scale+oy;
+      if (first) { ctx.moveTo(sx,sy); first=false; }
+      else ctx.lineTo(sx,sy);
+    }
+    ctx.stroke();
+
+    // Draw needle holes
+    ctx.fillStyle = g.color;
+    for (const s of g.stitches) {
+      ctx.beginPath();
+      ctx.arc(s.x*scale+ox, s.y*scale+oy, 0.8, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  document.getElementById('preview-info').textContent = `推定ステッチ数: ${totalStitches.toLocaleString()}`;
+}
+
+// ============================================================
+// POINTER EVENT HANDLING
+// ============================================================
+function getPos(e, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  if (e.touches) {
+    return {
+      x: (e.touches[0].clientX - rect.left) * scaleX,
+      y: (e.touches[0].clientY - rect.top) * scaleY,
+    };
+  }
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY,
+  };
+}
+
+function onPointerDown(e) {
+  e.preventDefault();
+  const pos = getPos(e, overlayCtx.canvas);
+
+  if (state.tool === TOOLS.SELECT) {
+    handleSelectDown(pos);
+    return;
+  }
+  if (state.tool === TOOLS.ERASER) {
+    handleEraserAt(pos);
+    return;
+  }
+
+  state.isDrawing = true;
+  state.drawStart = pos;
+
+  if (state.tool === TOOLS.PEN || state.tool === TOOLS.MARKER || state.tool === TOOLS.FILL) {
+    state.currentStroke = { points: [pos], tool: state.tool, color: state.color, size: state.brushSize };
+  } else if (state.tool === TOOLS.RECT || state.tool === TOOLS.ELLIPSE) {
+    state.currentStroke = { tool: state.tool, x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y, color: state.color, size: state.brushSize };
+  }
+}
+
+function onPointerMove(e) {
+  e.preventDefault();
+  const pos = getPos(e, overlayCtx.canvas);
+  document.getElementById('info-pos').textContent = `位置: ${Math.round(pos.x)}, ${Math.round(pos.y)}`;
+
+  if (state.tool === TOOLS.SELECT && state.isDragging) {
+    handleSelectDrag(pos);
+    return;
+  }
+
+  if (!state.isDrawing || !state.currentStroke) return;
+
+  if (state.tool === TOOLS.PEN || state.tool === TOOLS.MARKER || state.tool === TOOLS.FILL) {
+    state.currentStroke.points.push(pos);
+    drawOverlayStroke();
+  } else if (state.tool === TOOLS.RECT || state.tool === TOOLS.ELLIPSE) {
+    state.currentStroke.x2 = pos.x;
+    state.currentStroke.y2 = pos.y;
+    drawOverlayShape();
+  }
+}
+
+function onPointerUp(e) {
+  e.preventDefault();
+  if (state.tool === TOOLS.SELECT) {
+    handleSelectUp();
+    return;
+  }
+  if (!state.isDrawing || !state.currentStroke) return;
+  state.isDrawing = false;
+
+  overlayCtx.clearRect(0, 0, state.canvasW, state.canvasH);
+
+  if (state.tool === TOOLS.PEN || state.tool === TOOLS.MARKER) {
+    if (state.currentStroke.points.length >= 2) {
+      saveHistory();
+      activeLayer().objects.push(createStrokeObject(
+        state.currentStroke.points, state.tool, state.color, state.brushSize
+      ));
+    }
+  } else if (state.tool === TOOLS.FILL) {
+    if (state.currentStroke.points.length >= 3) {
+      saveHistory();
+      const obj = {
+        id: Date.now() + Math.random(),
+        type: 'shape',
+        tool: TOOLS.FILL,
+        points: state.currentStroke.points,
+        color: state.color,
+        size: state.brushSize,
+        stitchType: STITCH_TYPES.FILL,
+      };
+      activeLayer().objects.push(obj);
+    }
+  } else if (state.tool === TOOLS.RECT || state.tool === TOOLS.ELLIPSE) {
+    const s = state.currentStroke;
+    if (Math.abs(s.x2-s.x1) > 5 || Math.abs(s.y2-s.y1) > 5) {
+      saveHistory();
+      activeLayer().objects.push(createShapeObject(
+        state.tool, s.x1, s.y1, s.x2, s.y2, state.color, state.brushSize
+      ));
+    }
+  }
+
+  state.currentStroke = null;
+  redrawAll();
+  updateInfo();
+}
+
+function drawOverlayStroke() {
+  overlayCtx.clearRect(0, 0, state.canvasW, state.canvasH);
+  const pts = state.currentStroke.points;
+  if (pts.length < 2) return;
+
+  overlayCtx.save();
+  overlayCtx.lineCap = 'round';
+  overlayCtx.lineJoin = 'round';
+  if (state.tool === TOOLS.MARKER) {
+    overlayCtx.strokeStyle = state.color;
+    overlayCtx.lineWidth = state.brushSize;
+    overlayCtx.globalAlpha = 0.7;
+  } else if (state.tool === TOOLS.FILL) {
+    overlayCtx.strokeStyle = state.color;
+    overlayCtx.lineWidth = 2;
+    overlayCtx.globalAlpha = 0.5;
+    overlayCtx.setLineDash([5,5]);
+  } else {
+    overlayCtx.strokeStyle = state.color;
+    overlayCtx.lineWidth = Math.max(1.5, state.brushSize * 0.3);
+    overlayCtx.globalAlpha = 0.9;
+  }
+
+  overlayCtx.beginPath();
+  overlayCtx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i+1].x) / 2;
+    const my = (pts[i].y + pts[i+1].y) / 2;
+    overlayCtx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  overlayCtx.lineTo(pts[pts.length-1].x, pts[pts.length-1].y);
+  overlayCtx.stroke();
+
+  if (state.tool === TOOLS.FILL && pts.length > 2) {
+    overlayCtx.globalAlpha = 0.15;
+    overlayCtx.fillStyle = state.color;
+    overlayCtx.beginPath();
+    overlayCtx.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts) overlayCtx.lineTo(p.x, p.y);
+    overlayCtx.closePath();
+    overlayCtx.fill();
+  }
+  overlayCtx.restore();
+}
+
+function drawOverlayShape() {
+  overlayCtx.clearRect(0, 0, state.canvasW, state.canvasH);
+  const s = state.currentStroke;
+  overlayCtx.save();
+  overlayCtx.strokeStyle = state.color;
+  overlayCtx.fillStyle = state.color + '60';
+  overlayCtx.lineWidth = 2;
+  overlayCtx.setLineDash([6,4]);
+
+  if (s.tool === TOOLS.RECT) {
+    overlayCtx.strokeRect(s.x1, s.y1, s.x2-s.x1, s.y2-s.y1);
+    overlayCtx.fillRect(s.x1, s.y1, s.x2-s.x1, s.y2-s.y1);
+  } else if (s.tool === TOOLS.ELLIPSE) {
+    const cx=(s.x1+s.x2)/2, cy=(s.y1+s.y2)/2;
+    const rx=Math.abs(s.x2-s.x1)/2, ry=Math.abs(s.y2-s.y1)/2;
+    overlayCtx.beginPath();
+    overlayCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
+    overlayCtx.stroke();
+    overlayCtx.fill();
+  }
+  overlayCtx.restore();
+}
+
+// ============================================================
+// SELECTION & MOVE
+// ============================================================
+let dragOffset = {x:0, y:0};
+let dragStart = null;
+
+function handleSelectDown(pos) {
+  const hit = hitTest(pos);
+  if (hit) {
+    if (!state.selectedIds.has(hit.id)) {
+      state.selectedIds = new Set([hit.id]);
+    }
+    state.isDragging = true;
+    dragStart = pos;
+    dragOffset = {x:0, y:0};
+  } else {
+    state.selectedIds.clear();
+    redrawAll();
+  }
+  updateSelectionInfo();
+  redrawAll();
+}
+
+function handleSelectDrag(pos) {
+  if (!state.isDragging || !dragStart) return;
+  const dx = pos.x - dragStart.x;
+  const dy = pos.y - dragStart.y;
+  dragStart = pos;
+
+  for (const layer of state.layers) {
+    for (const obj of layer.objects) {
+      if (state.selectedIds.has(obj.id)) moveObject(obj, dx, dy);
+    }
+  }
+  redrawAll();
+}
+
+function handleSelectUp() {
+  if (state.isDragging) {
+    state.isDragging = false;
+    if (dragStart) saveHistory();
+  }
+}
+
+function moveObject(obj, dx, dy) {
+  if (obj.type === 'stroke') {
+    obj.points = obj.points.map(p => ({x: p.x+dx, y: p.y+dy}));
+  } else if (obj.type === 'shape') {
+    if (obj.points) obj.points = obj.points.map(p => ({x: p.x+dx, y: p.y+dy}));
+    else { obj.x1+=dx; obj.y1+=dy; obj.x2+=dx; obj.y2+=dy; }
+  }
+}
+
+function hitTest(pos) {
+  for (let li = state.layers.length-1; li >= 0; li--) {
+    const layer = state.layers[li];
+    if (!layer.visible) continue;
+    for (let oi = layer.objects.length-1; oi >= 0; oi--) {
+      const obj = layer.objects[oi];
+      if (objectHitTest(obj, pos)) return obj;
+    }
+  }
+  return null;
+}
+
+function objectHitTest(obj, pos) {
+  const threshold = 12;
+  if (obj.type === 'stroke') {
+    for (const p of obj.points) {
+      const d = Math.hypot(p.x - pos.x, p.y - pos.y);
+      if (d < threshold + obj.size/2) return true;
+    }
+  } else if (obj.type === 'shape') {
+    if (obj.tool === TOOLS.FILL) {
+      return pointInPolygon(pos, obj.points);
+    }
+    const {x1,y1,x2,y2} = obj;
+    if (pos.x >= x1-threshold && pos.x <= x2+threshold &&
+        pos.y >= y1-threshold && pos.y <= y2+threshold) return true;
+  }
+  return false;
+}
+
+function pointInPolygon(p, poly) {
+  let inside = false;
+  for (let i=0, j=poly.length-1; i<poly.length; j=i++) {
+    const xi=poly[i].x, yi=poly[i].y, xj=poly[j].x, yj=poly[j].y;
+    if (((yi>p.y) !== (yj>p.y)) && (p.x < (xj-xi)*(p.y-yi)/(yj-yi)+xi)) inside=!inside;
+  }
+  return inside;
+}
+
+// ============================================================
+// ERASER
+// ============================================================
+function handleEraserAt(pos) {
+  for (const layer of state.layers) {
+    if (!layer.visible) continue;
+    for (let i = layer.objects.length-1; i >= 0; i--) {
+      if (objectHitTest(layer.objects[i], pos)) {
+        saveHistory();
+        layer.objects.splice(i, 1);
+        redrawAll(); updateInfo();
+        return;
+      }
+    }
+  }
+}
+
+// ============================================================
+// SAVE / LOAD
+// ============================================================
+function saveProject() {
+  const data = JSON.stringify({
+    version: '1.0',
+    layers: state.layers,
+    canvasW: state.canvasW,
+    canvasH: state.canvasH,
+  }, null, 2);
+  const blob = new Blob([data], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'KidsStitch_project.ks';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function loadProject(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      state.layers = data.layers || [];
+      state.activeLayer = Math.min(state.activeLayer, state.layers.length - 1);
+      saveHistory();
+      renderLayers();
+      redrawAll();
+      updateInfo();
+    } catch(err) {
+      alert('ファイルの読み込みに失敗しました: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ============================================================
+// UI HELPERS
+// ============================================================
+function setTool(tool) {
+  state.tool = tool;
+  document.querySelectorAll('.tool-btn[id^="tool-"]').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('tool-' + tool);
+  if (btn) btn.classList.add('active');
+
+  const names = {pen:'ペン(ランニング)',marker:'マーカー(サテン)',fill:'塗りつぶし',rect:'四角形',ellipse:'楕円',select:'選択・移動',eraser:'消しゴム'};
+  document.getElementById('info-tool').textContent = 'ツール: ' + (names[tool] || tool);
+
+  const cursor = (tool === TOOLS.SELECT) ? 'default' : (tool === TOOLS.ERASER ? 'cell' : 'crosshair');
+  overlayCtx.canvas.style.cursor = cursor;
+}
+
+function setColor(color) {
+  state.color = color;
+  document.getElementById('current-color-btn').style.background = color;
+  document.querySelectorAll('.palette-color').forEach(el => {
+    el.classList.toggle('selected', el.dataset.color === color);
+  });
+}
+
+function updateInfo() {
+  let objCount = 0;
+  for (const layer of state.layers) objCount += layer.objects.length;
+  document.getElementById('info-objects').textContent = `オブジェクト: ${objCount}`;
+  updateSelectionInfo();
+}
+
+function updateSelectionInfo() {
+  const info = document.getElementById('selection-info');
+  const delBtn = document.getElementById('btn-delete-selected');
+  if (state.selectedIds.size > 0) {
+    info.textContent = `${state.selectedIds.size}個 選択中`;
+    delBtn.style.display = 'block';
+  } else {
+    info.textContent = 'なし';
+    delBtn.style.display = 'none';
+  }
+}
+
+function deleteSelected() {
+  if (state.selectedIds.size === 0) return;
+  saveHistory();
+  for (const layer of state.layers) {
+    layer.objects = layer.objects.filter(o => !state.selectedIds.has(o.id));
+  }
+  state.selectedIds.clear();
+  redrawAll(); updateInfo();
+}
+
+function buildColorPalette() {
+  const el = document.getElementById('color-palette');
+  el.innerHTML = '';
+  for (const color of PALETTE) {
+    const div = document.createElement('div');
+    div.className = 'palette-color' + (color === state.color ? ' selected' : '');
+    div.style.background = color;
+    div.dataset.color = color;
+    div.title = color;
+    div.addEventListener('click', () => setColor(color));
+    el.appendChild(div);
+  }
+}
+
+// Color picker popup
+function openColorPicker(e) {
+  const popup = document.getElementById('color-picker-popup');
+  document.getElementById('popup-color-input').value = state.color;
+  popup.classList.add('show');
+  popup.style.left = (e.clientX - 150) + 'px';
+  popup.style.top = (e.clientY + 10) + 'px';
+}
+function applyPopupColor() {
+  setColor(document.getElementById('popup-color-input').value);
+  closeColorPicker();
+}
+function closeColorPicker() {
+  document.getElementById('color-picker-popup').classList.remove('show');
+}
+
+// Canvas sizing
+function resizeCanvas() {
+  const wrap = document.getElementById('canvas-wrap');
+  const wrapW = wrap.clientWidth - 40;
+  const wrapH = wrap.clientHeight - 40;
+  const aspect = state.canvasW / state.canvasH;
+  let w, h;
+  if (wrapW / wrapH > aspect) { h = wrapH; w = h * aspect; }
+  else { w = wrapW; h = w / aspect; }
+
+  const container = document.getElementById('canvas-container');
+  container.style.width = w + 'px';
+  container.style.height = h + 'px';
+
+  [bgCtx.canvas, drawCtx.canvas, overlayCtx.canvas].forEach(c => {
+    c.style.width = w + 'px';
+    c.style.height = h + 'px';
+  });
+}
+
+// ============================================================
+// EMBROIDERY PREVIEW (full screen)
+// ============================================================
+function showEmbroideryPreview() {
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  const inner = document.createElement('div');
+  inner.className = 'modal';
+  inner.style.cssText = 'width:80vw;max-width:700px;';
+  inner.innerHTML = '<h2>🧵 刺繍プレビュー</h2><canvas id="preview-big" style="width:100%;border-radius:8px;"></canvas><div id="preview-big-info" style="margin-top:8px;font-size:12px;color:var(--text2);text-align:center;"></div><div class="modal-actions"><button class="btn-primary" onclick="this.closest(\'.modal-overlay\').remove()">閉じる</button><button class="btn-secondary" id="preview-export-btn">DST出力</button></div>';
+  modal.appendChild(inner);
+  document.body.appendChild(modal);
+
+  document.getElementById('preview-export-btn').addEventListener('click', () => { exportDST(); modal.remove(); });
+
+  const canvas = document.getElementById('preview-big');
+  canvas.width = 660;
+  canvas.height = 500;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fffef7';
+  ctx.fillRect(0, 0, 660, 500);
+
+  const groups = getAllStitchGroups();
+  if (groups.length === 0) {
+    ctx.fillStyle = '#888';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('描画がありません', 330, 250);
+    return;
+  }
+
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity, total=0;
+  for (const g of groups) for (const s of g.stitches) {
+    minX=Math.min(minX,s.x); minY=Math.min(minY,s.y);
+    maxX=Math.max(maxX,s.x); maxY=Math.max(maxY,s.y);
+    total++;
+  }
+
+  const sc = Math.min(640/(maxX-minX+1), 480/(maxY-minY+1)) * 0.9;
+  const ox = (660 - (maxX-minX)*sc) / 2 - minX*sc;
+  const oy = (500 - (maxY-minY)*sc) / 2 - minY*sc;
+
+  for (const g of groups) {
+    // Draw thread
+    ctx.strokeStyle = g.color;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    let first = true;
+    for (const s of g.stitches) {
+      const x = s.x*sc+ox, y = s.y*sc+oy;
+      if (first) { ctx.moveTo(x,y); first=false; } else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+
+    // Needle holes
+    ctx.fillStyle = g.color;
+    for (const s of g.stitches) {
+      ctx.beginPath();
+      ctx.arc(s.x*sc+ox, s.y*sc+oy, 1.2, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  // Grid reference
+  ctx.strokeStyle = '#ccc4';
+  ctx.lineWidth = 0.5;
+  for (let x=0; x<660; x+=66) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,500); ctx.stroke(); }
+  for (let y=0; y<500; y+=50) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(660,y); ctx.stroke(); }
+
+  document.getElementById('preview-big-info').textContent =
+    `総ステッチ数: ${total.toLocaleString()} / カラー数: ${groups.length} / サイズ: ${Math.round((maxX-minX)/state.scale)}×${Math.round((maxY-minY)/state.scale)}mm`;
+}
+
+// ============================================================
+// INITIALIZATION
+// ============================================================
+function init() {
+  // Get canvas contexts
+  bgCtx = document.getElementById('bg-canvas').getContext('2d');
+  drawCtx = document.getElementById('draw-canvas').getContext('2d');
+  overlayCtx = document.getElementById('overlay-canvas').getContext('2d');
+
+  // Set canvas dimensions
+  [bgCtx.canvas, drawCtx.canvas, overlayCtx.canvas].forEach(c => {
+    c.width = state.canvasW;
+    c.height = state.canvasH;
+  });
+
+  // Draw canvas background
+  bgCtx.fillStyle = '#fffef7';
+  bgCtx.fillRect(0, 0, state.canvasW, state.canvasH);
+  // Grid
+  bgCtx.strokeStyle = '#e8e4d0';
+  bgCtx.lineWidth = 0.5;
+  for (let x=0; x<=state.canvasW; x+=40) { bgCtx.beginPath(); bgCtx.moveTo(x,0); bgCtx.lineTo(x,state.canvasH); bgCtx.stroke(); }
+  for (let y=0; y<=state.canvasH; y+=40) { bgCtx.beginPath(); bgCtx.moveTo(0,y); bgCtx.lineTo(state.canvasW,y); bgCtx.stroke(); }
+  // Border
+  bgCtx.strokeStyle = '#ccc';
+  bgCtx.lineWidth = 2;
+  bgCtx.strokeRect(1,1,state.canvasW-2,state.canvasH-2);
+
+  initLayers();
+  buildColorPalette();
+  saveHistory();
+  resizeCanvas();
+
+  // Set up stitch preview canvas
+  const prevCanvas = document.getElementById('stitch-preview');
+  prevCanvas.width = 180;
+  prevCanvas.height = 60;
+
+  // TOOL BUTTONS
+  document.getElementById('tool-pen').addEventListener('click', () => setTool(TOOLS.PEN));
+  document.getElementById('tool-marker').addEventListener('click', () => setTool(TOOLS.MARKER));
+  document.getElementById('tool-fill').addEventListener('click', () => setTool(TOOLS.FILL));
+  document.getElementById('tool-rect').addEventListener('click', () => setTool(TOOLS.RECT));
+  document.getElementById('tool-ellipse').addEventListener('click', () => setTool(TOOLS.ELLIPSE));
+  document.getElementById('tool-select').addEventListener('click', () => setTool(TOOLS.SELECT));
+  document.getElementById('tool-eraser').addEventListener('click', () => setTool(TOOLS.ERASER));
+
+  // BRUSH SIZE
+  const brushSlider = document.getElementById('brush-size');
+  brushSlider.addEventListener('input', e => {
+    state.brushSize = parseInt(e.target.value);
+    document.getElementById('size-display').textContent = state.brushSize;
+  });
+
+  // COLOR
+  document.getElementById('current-color-btn').addEventListener('click', openColorPicker);
+  document.getElementById('custom-color').addEventListener('input', e => setColor(e.target.value));
+
+  // HISTORY
+  document.getElementById('btn-undo').addEventListener('click', undo);
+  document.getElementById('btn-redo').addEventListener('click', redo);
+
+  // SAVE/LOAD
+  document.getElementById('btn-save').addEventListener('click', saveProject);
+  document.getElementById('btn-load').addEventListener('click', () => document.getElementById('file-input').click());
+  document.getElementById('file-input').addEventListener('change', e => {
+    if (e.target.files[0]) loadProject(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  // EXPORT
+  document.getElementById('btn-export-dst').addEventListener('click', exportDST);
+  document.getElementById('btn-preview').addEventListener('click', showEmbroideryPreview);
+
+  // CLEAR
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    if (!confirm('全ての描画を消去しますか？')) return;
+    saveHistory();
+    for (const layer of state.layers) layer.objects = [];
+    redrawAll(); updateInfo();
+  });
+
+  // LAYER ACTIONS
+  document.getElementById('btn-add-layer').addEventListener('click', () => {
+    const name = prompt('レイヤー名を入力:', `レイヤー ${state.layers.length+1}`);
+    if (!name) return;
+    state.layers.push(createLayer(name));
+    state.activeLayer = state.layers.length - 1;
+    renderLayers();
+  });
+  document.getElementById('btn-merge-layer').addEventListener('click', () => {
+    if (state.layers.length < 2) return alert('マージするレイヤーが足りません');
+    const below = state.activeLayer - 1;
+    if (below < 0) return alert('下のレイヤーがありません');
+    saveHistory();
+    state.layers[below].objects = state.layers[below].objects.concat(state.layers[state.activeLayer].objects);
+    state.layers.splice(state.activeLayer, 1);
+    state.activeLayer = below;
+    renderLayers(); redrawAll();
+  });
+
+  // DELETE SELECTED
+  document.getElementById('btn-delete-selected').addEventListener('click', deleteSelected);
+
+  // PROPERTIES
+  document.getElementById('stitch-spacing').addEventListener('input', e => {
+    state.stitchSpacing = parseInt(e.target.value);
+    updateStitchPreview();
+  });
+  document.getElementById('satin-density').addEventListener('input', e => {
+    state.satinDensity = parseInt(e.target.value);
+    updateStitchPreview();
+  });
+  document.getElementById('satin-width').addEventListener('input', e => {
+    state.satinWidth = parseInt(e.target.value);
+  });
+  document.getElementById('scale-select').addEventListener('change', e => {
+    state.scale = parseInt(e.target.value);
+  });
+
+  // POINTER EVENTS on overlay canvas
+  const oc = overlayCtx.canvas;
+  oc.addEventListener('pointerdown', onPointerDown);
+  oc.addEventListener('pointermove', onPointerMove);
+  oc.addEventListener('pointerup', onPointerUp);
+  oc.addEventListener('pointercancel', onPointerUp);
+  oc.addEventListener('touchstart', e => e.preventDefault(), {passive: false});
+  oc.addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+  oc.setPointerCapture;
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const key = (e.ctrlKey || e.metaKey ? 'ctrl+' : '') + e.key.toLowerCase();
+    if (key === 'ctrl+z') { e.preventDefault(); undo(); }
+    else if (key === 'ctrl+y' || key === 'ctrl+shift+z') { e.preventDefault(); redo(); }
+    else if (key === 'ctrl+s') { e.preventDefault(); saveProject(); }
+    else if (e.key === 'p') setTool(TOOLS.PEN);
+    else if (e.key === 'm') setTool(TOOLS.MARKER);
+    else if (e.key === 'f') setTool(TOOLS.FILL);
+    else if (e.key === 'r') setTool(TOOLS.RECT);
+    else if (e.key === 'e') setTool(TOOLS.ELLIPSE);
+    else if (e.key === 's') setTool(TOOLS.SELECT);
+    else if (e.key === 'x') setTool(TOOLS.ERASER);
+    else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
+  });
+
+  // Close color picker on outside click
+  document.addEventListener('click', e => {
+    const popup = document.getElementById('color-picker-popup');
+    if (!popup.contains(e.target) && e.target.id !== 'current-color-btn') {
+      closeColorPicker();
+    }
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+
+  updateInfo();
+}
+
+// Run init
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
